@@ -1,6 +1,6 @@
 # n8n Automations
 
-Practical n8n workflows for small businesses: lead capture with AI scoring, an AI support agent on Telegram, receipt processing from Gmail, content repurposing with approval in Notion, a daily AI sales report, a website chat assistant with a knowledge base and calendar booking, a LinkedIn assistant controlled from Telegram, an AI email inbox assistant, an AI lead responder for real estate agents, and an AI lead finder that writes personal outreach lines. Each workflow is exported as JSON so it can be imported into your own n8n instance.
+Practical n8n workflows for small businesses: lead capture with AI scoring, an AI support agent on Telegram, receipt processing from Gmail, content repurposing with approval in Notion, a daily AI sales report, a website chat assistant with a knowledge base and calendar booking, a LinkedIn assistant controlled from Telegram, an AI email inbox assistant, an AI lead responder for real estate agents, an AI lead finder that writes personal outreach lines, and an AI voice receptionist that books appointments by phone. Each workflow is exported as JSON so it can be imported into your own n8n instance.
 
 ## Workflows
 
@@ -149,6 +149,16 @@ Flow:
 n8n Form → Code (map query) → Overpass API (retries, backup server) → Code (keep businesses with a website) → HTTP Request (read each site) → Code (clean text, find emails) → Basic LLM Chain (Claude Haiku 5.5, structured output: first_line, what_they_do, fit) → Google Sheets append or update → Telegram summary
 
 Running cost: about $0.0002 per lead with Claude Haiku 5.5.
+
+### 12. AI voice receptionist: ElevenLabs voice agent → n8n → Google Calendar, Sheets and Telegram (`12-ai-voice-receptionist/`)
+
+Sara, a voice agent on ElevenLabs Agents, answers the phone for a demo dental clinic: she answers questions from the clinic's facts, checks free 30-minute slots in Google Calendar, books an appointment after the caller confirms the details, and takes messages. Each of her tools is a webhook into one n8n workflow, which checks opening hours and double bookings, creates the Calendar event, logs bookings and messages to Google Sheets, alerts the owner on Telegram, and posts a summary after every call.
+
+Flow:
+
+Four webhook chains in one workflow: `sara-availability` (Calendar events → free slots), `sara-book` (validate → re-check the slot → IF free → Calendar event → Sheets row → reply), `sara-message` (Sheets row → Telegram alert → reply), `sara-call-ended` (ElevenLabs post-call webhook → Telegram summary)
+
+The agent's prompt and tool definitions are in `elevenlabs-agent.md`. Setup steps are in the folder's README.
 
 ## Setup
 

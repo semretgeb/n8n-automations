@@ -1,0 +1,10 @@
+.env
+*.env
+.env.*
+!.env.example
+
+
+# personal build notes (contain private URLs and IDs)
+12-ai-voice-receptionist/guide.html
+12-ai-voice-receptionist/GUIDE.md
+12-ai-voice-receptionist/elevenlabs-setup.md
