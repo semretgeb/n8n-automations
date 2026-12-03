@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## 11. AI lead finder + outreach\nForm (business type, city, your offer) → free OpenStreetMap search (backup server if the main one is busy) → keep businesses with a website → read each website → Claude Haiku 5.5 writes a personal first line using only facts from that site → Google Sheet (updates rows, no duplicates) → Telegram summary.\n\nDead or blocked websites are saved as \"Check manually\".\nTip: use the city's English map name (e.g. Addis Ababa, Manchester, Greater London).",
+        "content": "## 11. AI lead finder + outreach\nForm (business type, city, country, your offer) → exact city lookup → free OpenStreetMap search (backup server if the main one is busy) → keep businesses with a website → read each website → Claude Haiku 5.5 writes a personal first line using only facts from that site → Google Sheet (updates rows, no duplicates) → Telegram summary.\n\nDead or blocked websites are saved as \"Check manually\".\nTip: use the city's English map name (e.g. Addis Ababa, Manchester, Greater London).",
         "height": 260,
         "width": 700
       },
@@ -62,6 +62,51 @@
               "requiredField": true
             },
             {
+              "fieldLabel": "Country",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "United Kingdom"
+                  },
+                  {
+                    "option": "United States"
+                  },
+                  {
+                    "option": "Canada"
+                  },
+                  {
+                    "option": "Australia"
+                  },
+                  {
+                    "option": "Ireland"
+                  },
+                  {
+                    "option": "Ethiopia"
+                  },
+                  {
+                    "option": "United Arab Emirates"
+                  },
+                  {
+                    "option": "Germany"
+                  },
+                  {
+                    "option": "Netherlands"
+                  },
+                  {
+                    "option": "South Africa"
+                  },
+                  {
+                    "option": "Kenya"
+                  },
+                  {
+                    "option": "India"
+                  }
+                ]
+              }
+            },
+            {
               "fieldLabel": "What you offer",
               "placeholder": "e.g. AI assistant that answers customer messages 24/7)",
               "requiredField": true
@@ -115,7 +160,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        448,
+        672,
         96
       ],
       "id": "22181ed7-aaab-411e-a41e-d4ac0620a50c",
@@ -146,7 +191,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        896,
+        1120,
         0
       ],
       "id": "5cf52453-60fc-46ba-ade3-e3284ec408df",
@@ -156,18 +201,19 @@
     {
       "parameters": {
         "promptType": "define",
-        "text": "=You help a freelancer write the first line of a cold email.\n\nThe freelancer offers: {{ $json.offer }}\nBusiness: {{ $json.name }} ({{ $json.type }} in {{ $json.city }})\nText from their website:\n\"\"\"\n{{ $json.page }}\n\"\"\"\n\nRules:\n- Use ONLY facts from the website text above. Never invent services, awards, years or names.\n- first_line: one friendly sentence, HARD LIMIT 25 words (count them; if longer, shorten it), mentions something specific from their site, and links naturally to the offer. No \"I hope this finds you well\", no flattery.\n- what_they_do: max 12 words.\n- fit: \"high\" if the offer clearly helps this business, \"medium\" if maybe, \"low\" if not.\n- If the website text is empty or too short, set first_line to \"\", what_they_do to \"Website could not be read\" and fit to \"unknown\".\n- Write directly to the business using \"you\" and \"your\", not their name in third person.\n- Do not claim you already built something for them; suggest how the offer could help.\n- Do not start first_line with \"Saw\", \"I noticed\" or the business name. Start with \"Your\" or \"You\" where it reads naturally.\n- One specific fact from the site is enough. Do not list several.\n- Never claim anything about their enquiries, workload, volume, customers or problems unless the website text says it. Use the fact as the site states it.\n- source_quote: copy the exact words (5 to 15 words) from the website text that first_line is based on. Copy them exactly, do not change them. If first_line is \"\", set source_quote to \"\".",
+        "text": "=You help a freelancer write the first line of a cold email.\n\nThe freelancer offers: {{ $json.offer }}\nBusiness: {{ $json.name }} ({{ $json.type }} in {{ $json.city }})\nText from their website:\n\"\"\"\n{{ $json.page }}\n\"\"\"\n\nRules:\n- Use ONLY facts from the website text above. Never invent services, awards, years or names.\n- first_line: one friendly sentence, HARD LIMIT 25 words (count them; if longer, shorten it), mentions something specific from their site, and links naturally to the offer. No \"I hope this finds you well\", no flattery.\n- what_they_do: max 12 words.\n- fit: \"high\" if the offer clearly helps this business, \"medium\" if maybe, \"low\" if not.\n- If the website text is empty or too short, set first_line to \"\", what_they_do to \"Website could not be read\" and fit to \"unknown\".\n- Write directly to the business using \"you\" and \"your\", not their name in third person.\n- Do not claim you already built something for them; suggest how the offer could help.\n- Do not start first_line with \"Saw\", \"I noticed\" or the business name. Start with \"Your\" or \"You\" where it reads naturally.\n- One specific fact from the site is enough. Do not list several.\n- Never claim anything about their enquiries, workload, volume, customers or problems unless the website text says it. Use the fact as the site states it.\n- source_quote: copy the exact words (5 to 15 words) from the website text that first_line is based on. Copy them exactly, do not change them. If first_line is \"\", set source_quote to \"\".\n- Reply with the JSON only, even when the website text is empty. Never ask for more text and never explain.",
         "hasOutputParser": true,
         "batching": {}
       },
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.9,
       "position": [
-        1344,
+        1568,
         0
       ],
       "id": "cafe64e8-eea8-40f9-81a4-920754e385b2",
-      "name": "AI first line"
+      "name": "AI first line",
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -186,7 +232,7 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
       "typeVersion": 1.6,
       "position": [
-        1352,
+        1576,
         232
       ],
       "id": "d57e3a00-a29e-445f-9e4a-0e658571f838",
@@ -199,7 +245,7 @@
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.3,
       "position": [
-        1480,
+        1704,
         232
       ],
       "id": "a2d95822-fd74-47c4-8e14-19e8d95dd8c7",
@@ -208,12 +254,12 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const b = $('Clean page').item.json;\nconst ai = $json.output || {};\n// Proof check: the quote the AI used must really be on the website\nconst norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();\nconst quote = norm(ai.source_quote);\nconst quoteOk = quote.length > 10 && norm(b.page).includes(quote);\nconst words = String(ai.first_line || '').split(/\\s+/).filter(Boolean).length;\nlet status = 'Check manually';\nif (b.site_ok && ai.first_line) {\n  if (!quoteOk) status = 'Check manually: fact not found on site';\n  else if (words > 30) status = 'Check manually: too long';\n  else status = 'Ready to send';\n}\nreturn { json: {\n  Date: new Date().toISOString().slice(0, 10),\n  Business: b.name, Type: b.type, City: b.city,\n  Website: b.website, Phone: b.phone, Email: b.email, Address: b.address,\n  'What they do': ai.what_they_do || '',\n  'First line': ai.first_line || '',\n  Fit: ai.fit || 'unknown',\n  Status: status,\n}};"
+        "jsCode": "const b = $('Clean page').item.json;\nconst ai = $json.output || {};\n// Proof check: the quote the AI used must really be on the website\nconst norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();\nconst quote = norm(ai.source_quote);\nconst quoteOk = quote.length > 10 && norm(b.page).includes(quote);\nconst words = String(ai.first_line || '').split(/\\s+/).filter(Boolean).length;\nlet status = 'Check manually';\nif (b.site_ok && !$json.output) status = 'Check manually: AI reply failed';\nelse if (b.site_ok && ai.first_line) {\n  if (!quoteOk) status = 'Check manually: fact not found on site';\n  else if (words > 30) status = 'Check manually: too long';\n  else status = 'Ready to send';\n}\nreturn { json: {\n  Date: new Date().toISOString().slice(0, 10),\n  Business: b.name, Type: b.type, City: b.city,\n  Website: b.website, Phone: b.phone, Email: b.email, Address: b.address,\n  'What they do': ai.what_they_do || '',\n  'First line': ai.first_line || '',\n  Fit: ai.fit || 'unknown',\n  Status: status,\n}};"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1696,
+        1920,
         0
       ],
       "id": "ec6d1502-4a48-454d-9687-2ce46dea620e",
@@ -360,7 +406,7 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        1920,
+        2144,
         0
       ],
       "id": "aac01433-b5c8-4978-977b-cef2ac72ad22",
@@ -373,7 +419,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2144,
+        2368,
         0
       ],
       "id": "2ca86ae8-22d5-4509-a756-6aba20ef22fb",
@@ -390,7 +436,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2368,
+        2592,
         0
       ],
       "id": "51c987c6-82d8-469b-9970-710d207cf859",
@@ -405,7 +451,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1120,
+        1344,
         0
       ],
       "id": "a2dc9b94-3bef-4a68-872a-9be03fc66343",
@@ -418,7 +464,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        672,
+        896,
         0
       ],
       "id": "78e793dc-ff5c-4ee7-aadc-9f5f965bfd25",
@@ -426,12 +472,12 @@
     },
     {
       "parameters": {
-        "jsCode": "const tags = {\n  'Dentist': ['amenity=dentist', 'healthcare=dentist'],\n  'Clinic': ['amenity=clinic', 'amenity=doctors'],\n  'Restaurant': ['amenity=restaurant'],\n  'Cafe': ['amenity=cafe'],\n  'Hotel': ['tourism=hotel'],\n  'Gym': ['leisure=fitness_centre'],\n  'Beauty salon': ['shop=beauty', 'shop=hairdresser'],\n  'Real estate agency': ['office=estate_agent'],\n  'Lawyer': ['office=lawyer'],\n};\nconst f = $input.first().json;\nconst city = String(f['City']).trim().replace(/\"/g, '');\nconst type = f['Business type'];\nconst parts = tags[type].map(t => {\n  const [k, v] = t.split('=');\n  return `nwr[\"${k}\"=\"${v}\"][\"website\"](area.a);nwr[\"${k}\"=\"${v}\"][\"contact:website\"](area.a);`;\n}).join('');\nconst query = `[out:json][timeout:60];\n(area[\"name\"=\"${city}\"][\"boundary\"=\"administrative\"];\n area[\"name:en\"=\"${city}\"][\"boundary\"=\"administrative\"];)->.a;\n(${parts});\nout center tags 300;`;\nreturn [{ json: { query, city, type, offer: f['What you offer'], max: Number(f['Max leads'] || 20) } }];"
+        "jsCode": "const f = $('Lead search form').first().json;\nconst city = String(f['City']).trim();\nconst country = f['Country'];\nconst type = f['Business type'];\n// The city's own boundary from the map lookup: one exact area, so 'Manchester' in the UK\n// doesn't also return Manchester, New Hampshire or a Manchester district in Calgary.\nconst hits = $input.all().map(i => i.json)\n  .filter(r => r.osm_type === 'relation' && r.type === 'administrative');\nif (!hits.length) throw new Error(`Could not find the city \"${city}\" in ${country} on the map. Check the spelling (use the English map name, e.g. Addis Ababa, Manchester, Greater London).`);\nconst areaId = 3600000000 + Number(hits[0].osm_id);\nconst tags = {\n  'Dentist': ['amenity=dentist', 'healthcare=dentist'],\n  'Clinic': ['amenity=clinic', 'amenity=doctors'],\n  'Restaurant': ['amenity=restaurant'],\n  'Cafe': ['amenity=cafe'],\n  'Hotel': ['tourism=hotel'],\n  'Gym': ['leisure=fitness_centre'],\n  'Beauty salon': ['shop=beauty', 'shop=hairdresser'],\n  'Real estate agency': ['office=estate_agent'],\n  'Lawyer': ['office=lawyer'],\n};\nconst parts = tags[type].map(t => {\n  const [k, v] = t.split('=');\n  return `nwr[\"${k}\"=\"${v}\"][\"website\"](area.a);nwr[\"${k}\"=\"${v}\"][\"contact:website\"](area.a);`;\n}).join('');\nconst query = `[out:json][timeout:60];\\narea(id:${areaId})->.a;\\n(${parts});\\nout center tags 300;`;\nreturn [{ json: { query, city, country, place: hits[0].display_name, type, offer: f['What you offer'], max: Number(f['Max leads'] || 20) } }];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        224,
+        448,
         96
       ],
       "id": "08b6c633-f487-4a38-931e-a7a5d28184c4",
@@ -467,7 +513,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        672,
+        896,
         192
       ],
       "id": "951fe295-1b45-4897-a873-2092958031f5",
@@ -475,6 +521,56 @@
       "retryOnFail": true,
       "maxTries": 5,
       "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "url": "https://nominatim.openstreetmap.org/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ String($json.City).trim() }}"
+            },
+            {
+              "name": "countrycodes",
+              "value": "={{ ({\"United Kingdom\": \"gb\", \"United States\": \"us\", \"Canada\": \"ca\", \"Australia\": \"au\", \"Ireland\": \"ie\", \"Ethiopia\": \"et\", \"United Arab Emirates\": \"ae\", \"Germany\": \"de\", \"Netherlands\": \"nl\", \"South Africa\": \"za\", \"Kenya\": \"ke\", \"India\": \"in\"})[$json.Country] }}"
+            },
+            {
+              "name": "format",
+              "value": "jsonv2"
+            },
+            {
+              "name": "limit",
+              "value": "10"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n-lead-finder"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        96
+      ],
+      "id": "5d5269f5-b267-4d08-9a92-fe26248b759e",
+      "name": "Find city",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
     }
   ],
   "connections": {
@@ -482,7 +578,7 @@
       "main": [
         [
           {
-            "node": "Build search",
+            "node": "Find city",
             "type": "main",
             "index": 0
           }
@@ -611,6 +707,28 @@
         [
           {
             "node": "Search businesses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find city": {
+      "main": [
+        [
+          {
+            "node": "Build search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search businesses (backup)": {
+      "main": [
+        [
+          {
+            "node": "Keep ones with a website",
             "type": "main",
             "index": 0
           }
