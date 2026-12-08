@@ -160,6 +160,10 @@ Four webhook chains in one workflow: `sara-availability` (Calendar events → fr
 
 The agent's prompt and tool definitions are in `elevenlabs-agent.md`. Setup steps are in the folder's README.
 
+### 13. AI speed-to-lead for GoHighLevel: form → Claude → GHL pipeline, and GHL → n8n → Telegram (`13-ghl-speed-to-lead/`)
+
+Two workflows that connect GoHighLevel both ways for a demo dental clinic. New leads are scored by Claude and land in the GHL pipeline within seconds, as a contact with tags, AI custom fields, a note and the right stage, plus a call task and a Telegram alert for hot leads. When staff move a deal to Booked or Won, a GHL workflow webhook tells n8n, which alerts the clinic and writes a note back in GHL. Uses the GHL API v2 with a Private Integration token. Setup steps are in the folder's README.
+
 ## Setup
 
 You need:

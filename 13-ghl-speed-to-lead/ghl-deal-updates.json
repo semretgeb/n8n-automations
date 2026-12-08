@@ -1,0 +1,283 @@
+{
+  "name": "GoHighLevel Deal Updates (demo)",
+  "nodes": [
+    {
+      "name": "GHL deal moved",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "c13f0c2e-6d7b-4c1e-9f3a-1b2c3d4e5f13",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ghl-deal-update",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "ab52846c-a670-4dc0-1b3f-f7f5520416f1"
+    },
+    {
+      "name": "Deal details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const b = $json.body || {};\nconst cd = b.customData || {};\nconst opp = b.opportunity || {};\nconst stage = cd.stage || b.pipleline_stage || b.pipeline_stage || opp.pipeline_stage || b.stage || '';\nconst status = cd.status || b.status || opp.status || '';\nconst name = b.full_name || [b.first_name, b.last_name].filter(Boolean).join(' ') || 'Unknown';\nreturn [{ json: {\n  contactId: b.contact_id || cd.contact_id || '',\n  name,\n  email: b.email || '',\n  phone: b.phone || '',\n  deal: b.opportunity_name || opp.name || cd.deal || name,\n  stage,\n  status,\n  value: Number(b.lead_value || opp.monetary_value || 0),\n} }];"
+      },
+      "id": "df647173-605f-79d1-9401-53ccf694e4ea"
+    },
+    {
+      "name": "Booked or won?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1",
+              "leftValue": "={{ $json.stage }}",
+              "rightValue": "booked",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "b2",
+              "leftValue": "={{ $json.stage }}",
+              "rightValue": "won",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "b3",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "won",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "c418c90b-906e-23bd-98df-7b828f1aa831"
+    },
+    {
+      "name": "Get contact from GHL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $json.contactId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "GHL Private Integration"
+        }
+      },
+      "id": "5b4bcf6e-5d09-f213-b493-ab136455f634"
+    },
+    {
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "const deal = $('Deal details').first().json;\nconst c = $json.contact || {};\nconst ai = Object.fromEntries((c.customFields || []).map(f => [f.id, f.value]));\nconst fields = {\"score\":\"AI_SCORE_FIELD_ID\",\"service\":\"AI_SERVICE_FIELD_ID\"};\nconst mins = c.dateAdded ? Math.round((Date.now() - new Date(c.dateAdded).getTime()) / 60000) : null;\nconst took = mins === null ? 'unknown' : mins < 60 ? mins + ' min' : mins < 2880 ? Math.round(mins / 6) / 10 + ' hours' : Math.round(mins / 1440) + ' days';\nconst won = /won/i.test(deal.stage) || /won/i.test(deal.status);\nreturn [{ json: {\n  ...deal,\n  won,\n  icon: won ? '🏆' : '📅',\n  label: won ? 'Deal won' : 'Appointment booked',\n  aiScore: ai[fields.score] ?? '?',\n  service: ai[fields.service] || 'n/a',\n  took,\n} }];"
+      },
+      "id": "c79430e6-e541-ab93-4206-2264ee585ed4"
+    },
+    {
+      "name": "Tell the clinic",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        -100
+      ],
+      "webhookId": "d13f0c2e-6d7b-4c1e-9f3a-1b2c3d4e5f13",
+      "parameters": {
+        "chatId": "OWNER_CHAT_ID",
+        "text": "={{ $json.icon }} {{ $json.label }}: {{ $json.name }}\nDeal: {{ $json.deal }}\nStage: {{ $json.stage || $json.status }}\nAI score when the lead came in: {{ $json.aiScore }}/10\nWanted: {{ $json.service }}\nFrom first contact to {{ $json.won ? 'won' : 'booked' }}: {{ $json.took }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram account"
+        }
+      },
+      "id": "ab715290-926e-7f93-b124-51f131c6dbe3"
+    },
+    {
+      "name": "Log note in GHL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('Summary').first().json.contactId + '/notes' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  body: $('Summary').first().json.label + ' (logged by n8n)\\nStage: ' + ($('Summary').first().json.stage || $('Summary').first().json.status) + '\\nTime from first contact: ' + $('Summary').first().json.took\n}) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "GHL Private Integration"
+        }
+      },
+      "id": "e768876e-8c80-4362-d082-7ebdb2f717c3"
+    },
+    {
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -360
+      ],
+      "parameters": {
+        "width": 640,
+        "height": 260,
+        "content": "## GoHighLevel deal updates\nA GHL workflow (trigger: Pipeline Stage Changed in \"New Leads\", action: Webhook) POSTs here.\n1. Only \"Booked\" and \"Won\" moves go on.\n2. n8n reads the contact from GHL to get the AI score from the first contact.\n3. Telegram tells the clinic, including how long the lead took from first contact.\n4. A note is written back on the contact in GHL."
+      },
+      "id": "667bc0fe-b25f-699e-bd8a-04358183f087"
+    }
+  ],
+  "connections": {
+    "GHL deal moved": {
+      "main": [
+        [
+          {
+            "node": "Deal details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deal details": {
+      "main": [
+        [
+          {
+            "node": "Booked or won?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Booked or won?": {
+      "main": [
+        [
+          {
+            "node": "Get contact from GHL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Get contact from GHL": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summary": {
+      "main": [
+        [
+          {
+            "node": "Tell the clinic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tell the clinic": {
+      "main": [
+        [
+          {
+            "node": "Log note in GHL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

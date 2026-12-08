@@ -1,0 +1,489 @@
+{
+  "name": "GoHighLevel AI Speed-to-Lead (demo)",
+  "nodes": [
+    {
+      "name": "New lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "a13f0c2e-6d7b-4c1e-9f3a-1b2c3d4e5f13",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ghl-new-lead",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "5462403a-8122-f9fb-aad1-313281657b3a"
+    },
+    {
+      "name": "Lead fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "name",
+              "type": "string",
+              "value": "={{ ($json.body.name || 'Unknown').trim() }}"
+            },
+            {
+              "id": "f2",
+              "name": "email",
+              "type": "string",
+              "value": "={{ ($json.body.email || '').trim().toLowerCase() }}"
+            },
+            {
+              "id": "f3",
+              "name": "phone",
+              "type": "string",
+              "value": "={{ ($json.body.phone || '').trim() }}"
+            },
+            {
+              "id": "f4",
+              "name": "message",
+              "type": "string",
+              "value": "={{ ($json.body.message || '').trim() }}"
+            },
+            {
+              "id": "f5",
+              "name": "source",
+              "type": "string",
+              "value": "={{ $json.body.source || 'Website form' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cbff975d-80a5-bb41-436d-a680d29715c1"
+    },
+    {
+      "name": "Score the lead",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are the front desk assistant of Smile Dental Clinic, a dental clinic (demo business).\nA new lead just came in. Score how ready they are to book, and write the first text message they get from the clinic.\n\nABOUT THE CLINIC (the only facts you may use):\nServices: checkups and cleaning, teeth whitening, fillings, root canals, braces and clear aligners, dental implants, emergency toothache visits.\nOpen Monday to Saturday, 8 am to 6 pm, closed Sunday. A free 15-minute consultation is offered ONLY for implants, braces/aligners and whitening, never for other services.\nToday is {{ $now.toFormat(\"cccc d LLLL, h:mm a\") }} (clinic time).\nDo not invent prices, discounts, doctor names or appointment times.\n\nTHE LEAD:\nName: {{ $json.name }}\nSource: {{ $json.source }}\nMessage: {{ $json.message }}\n\nSCORING (1 to 10):\n9-10: pain or emergency, or asks to book a specific day soon.\n7-8: clear need for a named service and wants to come in.\n4-6: interested but vague, only asking about price or general info.\n1-3: no real need, spam, or just browsing.\n\nTHE REPLY: a friendly SMS of at most 280 characters (count them), first name only, answers what they asked using only the clinic facts, and ends with one clear question that moves them to book. No emojis. Sign as \"Smile Dental\".",
+        "hasOutputParser": true
+      },
+      "id": "a7461686-2137-01bc-101d-fdc1e1c89e84"
+    },
+    {
+      "name": "Claude Haiku 5.5",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        400,
+        220
+      ],
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-haiku-5-5",
+          "mode": "list",
+          "cachedResultName": "Claude Haiku 5.5"
+        },
+        "options": {
+          "maxTokensToSample": 800,
+          "thinkingMode": "disabled"
+        }
+      },
+      "credentials": {
+        "anthropicApi": {
+          "name": "Anthropic account"
+        }
+      },
+      "id": "9def5734-4119-398d-29e7-12ee51b87eb1"
+    },
+    {
+      "name": "AI verdict",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        560,
+        220
+      ],
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"score\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"maximum\": 10\n    },\n    \"service\": {\n      \"type\": \"string\",\n      \"description\": \"The service they want, in 1-3 words, or \\\"General question\\\"\"\n    },\n    \"summary\": {\n      \"type\": \"string\",\n      \"description\": \"One sentence for the clinic staff\"\n    },\n    \"reply\": {\n      \"type\": \"string\",\n      \"description\": \"The SMS to send the lead\"\n    }\n  },\n  \"required\": [\n    \"score\",\n    \"service\",\n    \"summary\",\n    \"reply\"\n  ]\n}"
+      },
+      "id": "c3f5ec63-5017-0b29-9c56-702be0b3341b"
+    },
+    {
+      "name": "Lead verdict",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const lead = $('Lead fields').first().json;\nconst ai = $json.output;\nconst score = Math.max(1, Math.min(10, Number(ai.score) || 1));\nconst temperature = score >= 8 ? 'hot' : score >= 5 ? 'warm' : 'cold';\nconst stages = {\"hot\":\"HOT_STAGE_ID\",\"warm\":\"WARM_STAGE_ID\",\"cold\":\"COLD_STAGE_ID\"};\nconst parts = lead.name.trim().split(/\\s+/);\nreturn [{ json: {\n  ...lead,\n  firstName: parts[0] || '',\n  lastName: parts.slice(1).join(' '),\n  score, temperature,\n  stageId: stages[temperature],\n  service: ai.service, summary: ai.summary, reply: ai.reply,\n} }];"
+      },
+      "id": "eb639493-3f9a-5717-98cf-2ed506fbaee5"
+    },
+    {
+      "name": "Save contact in GHL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1020,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://services.leadconnectorhq.com/contacts/upsert",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  locationId: 'YOUR_LOCATION_ID',\n  firstName: $json.firstName,\n  lastName: $json.lastName,\n  email: $json.email || undefined,\n  phone: $json.phone || undefined,\n  source: $json.source,\n  tags: ['n8n-lead', 'ai-' + $json.temperature],\n  customFields: [\n    { id: 'AI_SCORE_FIELD_ID', field_value: $json.score },\n    { id: 'AI_TEMPERATURE_FIELD_ID', field_value: $json.temperature },\n    { id: 'AI_SERVICE_FIELD_ID', field_value: $json.service },\n    { id: 'AI_SUMMARY_FIELD_ID', field_value: $json.summary },\n    { id: 'AI_REPLY_FIELD_ID', field_value: $json.reply }\n  ]\n}) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "GHL Private Integration"
+        }
+      },
+      "id": "87b09e1d-f645-43e7-23fd-e2692a153434"
+    },
+    {
+      "name": "Add deal to pipeline",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://services.leadconnectorhq.com/opportunities/upsert",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  locationId: 'YOUR_LOCATION_ID',\n  pipelineId: 'YOUR_PIPELINE_ID',\n  pipelineStageId: $('Lead verdict').first().json.stageId,\n  contactId: $('Save contact in GHL').first().json.contact.id,\n  name: $('Lead verdict').first().json.name + ' - ' + $('Lead verdict').first().json.service,\n  status: 'open'\n}) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "GHL Private Integration"
+        }
+      },
+      "id": "a0327d94-26a2-cc4c-d6d5-c462a304ba38"
+    },
+    {
+      "name": "Add AI note",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1460,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('Save contact in GHL').first().json.contact.id + '/notes' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  body: 'AI lead check (n8n)\\nScore: ' + $('Lead verdict').first().json.score + '/10 (' + $('Lead verdict').first().json.temperature + ')\\nWants: ' + $('Lead verdict').first().json.service + '\\nSummary: ' + $('Lead verdict').first().json.summary + '\\n\\nOriginal message:\\n' + $('Lead verdict').first().json.message + '\\n\\nSuggested reply:\\n' + $('Lead verdict').first().json.reply\n}) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "GHL Private Integration"
+        }
+      },
+      "id": "e7a505dd-215b-4bb6-f07b-6ca5a1aef9f5"
+    },
+    {
+      "name": "Hot lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Lead verdict').first().json.temperature }}",
+              "rightValue": "hot",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "974a262c-46a2-12d9-b1da-60e19cca7aed"
+    },
+    {
+      "name": "Create call task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1900,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('Save contact in GHL').first().json.contact.id + '/tasks' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  title: 'Call ' + $('Lead verdict').first().json.name + ' now (hot lead, ' + $('Lead verdict').first().json.score + '/10)',\n  body: $('Lead verdict').first().json.summary + '\\nPhone: ' + ($('Lead verdict').first().json.phone || 'no phone') + '\\nEmail: ' + ($('Lead verdict').first().json.email || 'no email'),\n  dueDate: new Date(Date.now() + 15 * 60 * 1000).toISOString(),\n  completed: false\n}) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "GHL Private Integration"
+        }
+      },
+      "id": "9ee77742-e4f4-2a5b-02b0-27ae0faa19b8"
+    },
+    {
+      "name": "Alert the clinic",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2120,
+        -100
+      ],
+      "webhookId": "b13f0c2e-6d7b-4c1e-9f3a-1b2c3d4e5f13",
+      "parameters": {
+        "chatId": "OWNER_CHAT_ID",
+        "text": "=🔥 Hot lead for Smile Dental ({{ $('Lead verdict').first().json.score }}/10)\n{{ $('Lead verdict').first().json.name }} · {{ $('Lead verdict').first().json.phone || $('Lead verdict').first().json.email }}\nWants: {{ $('Lead verdict').first().json.service }}\n{{ $('Lead verdict').first().json.summary }}\n\nTheir message: \"{{ $('Lead verdict').first().json.message }}\"\n\nSaved in GoHighLevel: contact, \"Hot - Call Now\" deal and a call task due in 15 min.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram account"
+        }
+      },
+      "id": "1c436d63-6aef-f267-fa5b-36dacdb45373"
+    },
+    {
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -340
+      ],
+      "parameters": {
+        "width": 760,
+        "height": 280,
+        "content": "## AI speed-to-lead for GoHighLevel\nA lead from any form (website, Facebook lead ad, Tally) is POSTed to the webhook.\n1. Claude scores it 1-10, names the service and writes a first SMS reply.\n2. GoHighLevel: contact is created or updated with tags (ai-hot / ai-warm / ai-cold) and AI custom fields.\n3. A deal goes into the \"New Leads\" pipeline at the right stage, and an AI note is added.\n4. Hot leads (8+): a call task due in 15 minutes and a Telegram alert.\nA GHL workflow triggered by the ai-hot / ai-warm tag sends the AI Reply field as an SMS."
+      },
+      "id": "a6812db2-442a-e325-a9cc-d39373bbd9dd"
+    }
+  ],
+  "connections": {
+    "New lead": {
+      "main": [
+        [
+          {
+            "node": "Lead fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead fields": {
+      "main": [
+        [
+          {
+            "node": "Score the lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score the lead": {
+      "main": [
+        [
+          {
+            "node": "Lead verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead verdict": {
+      "main": [
+        [
+          {
+            "node": "Save contact in GHL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save contact in GHL": {
+      "main": [
+        [
+          {
+            "node": "Add deal to pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add deal to pipeline": {
+      "main": [
+        [
+          {
+            "node": "Add AI note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add AI note": {
+      "main": [
+        [
+          {
+            "node": "Hot lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot lead?": {
+      "main": [
+        [
+          {
+            "node": "Create call task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Create call task": {
+      "main": [
+        [
+          {
+            "node": "Alert the clinic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Haiku 5.5": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Score the lead",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI verdict": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Score the lead",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
