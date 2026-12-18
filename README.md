@@ -164,6 +164,10 @@ The agent's prompt and tool definitions are in `elevenlabs-agent.md`. Setup step
 
 Two workflows that connect GoHighLevel both ways for a demo dental clinic. New leads are scored by Claude and land in the GHL pipeline within seconds, as a contact with tags, AI custom fields, a note and the right stage, plus a call task and a Telegram alert for hot leads. When staff move a deal to Booked or Won, a GHL workflow webhook tells n8n, which alerts the clinic and writes a note back in GHL. Uses the GHL API v2 with a Private Integration token. Setup steps are in the folder's README.
 
+### 16. GoHighLevel CRM for a real SaaS: sign-up → onboarding → pipeline → reactivation → dashboard (`16-ghl-shopbot-crm/`)
+
+A full GHL sub-account for ShopBot, my Telegram store builder, run on real data: 306 shops imported with personal data removed. Custom fields, a 6-stage pipeline, a landing page with a sign-up form, a speed-to-lead onboarding workflow, a workflow that stops follow-ups once a shop moves forward, a two-branch reactivation campaign for shops that stalled, smart lists and a reporting dashboard. Node scripts set up the fields and tags and test the workflows through the GHL API v2. Details and screenshots are in the folder's README.
+
 ## Setup
 
 You need:
