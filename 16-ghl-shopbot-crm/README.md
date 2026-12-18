@@ -1,6 +1,6 @@
-# 16. GoHighLevel CRM for a real SaaS: sign-up → onboarding → pipeline → reactivation → dashboard
+# 16. GoHighLevel CRM for a real SaaS: sign-up → onboarding → calls → pipeline → reactivation → dashboard
 
-A complete GoHighLevel (GHL) sub-account for ShopBot, my Telegram store builder for small shops in Ethiopia, built around the things GHL clients on Upwork ask for most: custom fields and pipelines, a landing page with a form, speed-to-lead follow-up, database reactivation of old leads, smart lists and a reporting dashboard.
+A complete GoHighLevel (GHL) sub-account for ShopBot, my Telegram store builder for small shops in Ethiopia, built around the things GHL clients on Upwork ask for most: custom fields and pipelines, a landing page with a form, speed-to-lead follow-up, a booking calendar with reminders and no-show follow-up, database reactivation of old leads, smart lists and a reporting dashboard.
 
 It runs on real data: 306 shops that signed up to ShopBot between October and December 2026 were imported into GHL, with names and phone numbers replaced (Owner 200, shop200@example.com) before anything left ShopBot.
 
@@ -62,7 +62,21 @@ Moving a shop forward in the pipeline removes it from this workflow too.
 ![Workflow: reactivation with two branches](screenshots/4-workflow-reactivation.png)
 ![A contact after the campaign](screenshots/7-contact-record.png)
 
-## 4. Smart lists and dashboard
+## 4. Onboarding calls: booking, reminders and no-shows
+
+**Calendar "ShopBot Onboarding Call"** (created by `phase3.js`): 20-minute calls, Monday to Friday 09:00 to 17:00 Addis Ababa time, 10 minutes between calls, bookable from 2 hours to 14 days ahead, with rescheduling and cancelling allowed. The booking link is stored in the custom value `shopbot_booking_link`, so the onboarding and reactivation emails can offer a call.
+
+**Workflow "ShopBot – Call Booked"** (trigger: an appointment is booked in that calendar):
+- Adds the tag `call - booked` and sends me an internal notification with the shop name, Telegram username and plan.
+- Sends a confirmation email, then waits until 1 day before the call for the first reminder and 1 hour before for the second. If the call is booked less than a day ahead, GHL skips the 1-day reminder by itself.
+
+**Workflow "ShopBot – Call No-show"** (trigger: appointment status changed to No Show): swaps `call - booked` for `call - no show`, notifies me and emails the shop the booking link to pick a new time.
+
+**Workflow "ShopBot – Call Done"** (trigger: status changed to Showed): removes `call - booked` and `call - no show` and adds `call - done`.
+
+Tested by booking calls through the API with `book.js` and changing their status with `status.js`. The execution log showed the 1-hour wait holding the contact until exactly an hour before the call and the reminder running at that moment.
+
+## 5. Smart lists and dashboard
 
 Smart lists: All shops, New this week, In onboarding, Ready for reactivation (excludes `do not contact`).
 
@@ -82,12 +96,16 @@ Every workflow was tested end to end with test sign-ups and imported shops, usin
 | `tag.js <email> <tag> [--remove]` | Adds or removes a tag, to start a workflow for a test |
 | `count.js` | Contacts per tag and opportunities per stage, to check the dashboard |
 | `stop-a.js` | Bulk clean-up: removes contacts from a workflow and resets their tags |
+| `phase3.js` | Creates the onboarding calendar, the call tags and the booking-link custom value (safe to run again) |
+| `book.js <email> [minutes]` | Books a test call for a contact, 70 minutes ahead by default |
+| `status.js <appointmentId> <status>` | Marks a call as `noshow`, `showed`, `confirmed` or `cancelled`, to test the call-outcome workflows |
 
-The sandbox account blocks outgoing email, so the emails show as "blocked" in the conversation; the workflow history shows every step running.
+The sandbox account has no email credit, so its emails show as failed in the conversation and the execution log; the log still shows every step running in order.
 
 ## Setup
 
-1. In the sub-account: Settings → Private Integrations → create a token with contacts, opportunities, custom fields, custom values, tags, forms and workflows scopes.
+1. In the sub-account: Settings → Private Integrations → create a token with contacts, opportunities, custom fields, custom values, tags, forms, workflows and calendars scopes.
 2. Put `GHL_TOKEN` and `GHL_LOCATION_ID` in `../13-ghl-speed-to-lead/.env` (the scripts share project 13's sandbox account) and run `node setup.js`.
 3. Create the "ShopBot Shops" pipeline in the UI (the API token can't create pipelines), then run `node setup.js` again to save the stage IDs.
 4. Build the form, landing page and three workflows as described above, then import the CSV from `make-import.js` with "Create new opportunities".
+5. Run `node phase3.js` to create the calendar, then build the three call workflows in section 4.
