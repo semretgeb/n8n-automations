@@ -1,6 +1,6 @@
-# 16. GoHighLevel CRM for a real SaaS: sign-up → onboarding → calls → pipeline → reactivation → dashboard
+# 16. GoHighLevel CRM for a real SaaS: sign-up → onboarding → calls → trial to paid → reactivation → dashboard
 
-A complete GoHighLevel (GHL) sub-account for ShopBot, my Telegram store builder for small shops in Ethiopia, built around the things GHL clients on Upwork ask for most: custom fields and pipelines, a landing page with a form, speed-to-lead follow-up, a booking calendar with reminders and no-show follow-up, database reactivation of old leads, smart lists and a reporting dashboard.
+A complete GoHighLevel (GHL) sub-account for ShopBot, my Telegram store builder for small shops in Ethiopia, built around the things GHL clients on Upwork ask for most: custom fields and pipelines, a landing page with a form, speed-to-lead follow-up, a booking calendar with reminders and no-show follow-up, trial-to-paid emails, database reactivation of old leads, smart lists and a reporting dashboard.
 
 It runs on real data: 306 shops that signed up to ShopBot between October and December 2026 were imported into GHL, with names and phone numbers replaced (Owner 200, shop200@example.com) before anything left ShopBot.
 
@@ -76,7 +76,19 @@ Moving a shop forward in the pipeline removes it from this workflow too.
 
 Tested by booking calls through the API with `book.js` and changing their status with `status.js`. The execution log showed the 1-hour wait holding the contact until exactly an hour before the call and the reminder running at that moment.
 
-## 5. Smart lists and dashboard
+## 5. Trial to paid
+
+ShopBot shops get a 21-day free trial, then pay monthly inside the bot (💳 Subscription, with Chapa or a payment screenshot the admin approves). `phase4.js` adds a Trial End Date field, the tags `trial - ending`, `trial - expired` and `plan - paid`, and the price as a custom value. ShopBot adds the tags when the event happens in the bot (through n8n in phase 7), so GHL never has to guess from dates.
+
+**Workflow "ShopBot – Trial Ending"** (trigger: `trial - ending`, 3 days before the end): an email with the end date, the price, how to pay and the booking link; 2 days later, if the shop still hasn't paid, a "last day" reminder.
+
+**Workflow "ShopBot – Trial Expired"** (trigger: `trial - expired`): sets Plan to Expired and sends "your shop is paused, nothing is deleted". After 3 days without payment it asks what stopped them and offers a call. After 4 more days the opportunity moves to **Churned** and is marked Lost, and `segment - expired` is added.
+
+**Workflow "ShopBot – Upgraded to Paid"** (trigger: `plan - paid`): sets Plan to Monthly, clears the trial tags, removes the shop from both trial workflows, moves the opportunity to **Paying**, notifies me and sends a thank-you email with a tip for getting more orders.
+
+Tested with three trial shops made by `trialshop.js`: one paid partway through the trial (Paying, trial emails stopped), and two never paid (Plan Expired, then Churned / Lost after the waits).
+
+## 6. Smart lists and dashboard
 
 Smart lists: All shops, New this week, In onboarding, Ready for reactivation (excludes `do not contact`).
 
@@ -99,6 +111,8 @@ Every workflow was tested end to end with test sign-ups and imported shops, usin
 | `phase3.js` | Creates the onboarding calendar, the call tags and the booking-link custom value (safe to run again) |
 | `book.js <email> [minutes]` | Books a test call for a contact, 70 minutes ahead by default |
 | `status.js <appointmentId> <status>` | Marks a call as `noshow`, `showed`, `confirmed` or `cancelled`, to test the call-outcome workflows |
+| `phase4.js` | Creates the Trial End Date field, the trial and plan tags and the price custom value (safe to run again) |
+| `trialshop.js <n> "<shop>" [daysLeft]` | Creates a test shop on a free trial (`test<n>@example.com`) with its opportunity |
 
 The sandbox account has no email credit, so its emails show as failed in the conversation and the execution log; the log still shows every step running in order.
 
@@ -109,3 +123,4 @@ The sandbox account has no email credit, so its emails show as failed in the con
 3. Create the "ShopBot Shops" pipeline in the UI (the API token can't create pipelines), then run `node setup.js` again to save the stage IDs.
 4. Build the form, landing page and three workflows as described above, then import the CSV from `make-import.js` with "Create new opportunities".
 5. Run `node phase3.js` to create the calendar, then build the three call workflows in section 4.
+6. Run `node phase4.js`, then build the three trial workflows in section 5.
