@@ -1,0 +1,436 @@
+{
+  "name": "ShopBot -> GHL bridge",
+  "nodes": [
+    {
+      "name": "Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get ShopBot shops",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "url": "https://YOUR-SHOPBOT-HOST/crm/shops",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "ShopBot CRM key"
+        }
+      }
+    },
+    {
+      "name": "What changed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Compares the ShopBot feed with the last run (kept in this workflow's static data) and lists GHL changes.\n// The logic is bridge-logic.js, tested by bridge-test.js.\n// ShopBot -> GoHighLevel bridge logic: compares the ShopBot CRM feed with the last run and lists what to change in GHL.\n// Pure function, no network: used by the n8n Code node (gen-bridge.js pastes it in) and by bridge-test.js.\n//\n// plan(feed, snapshot, ids) -> { items, snapshot }\n//   feed      the JSON from GET /crm/shops\n//   snapshot  what the last run saw, { shops: { [id]: {...} } }, or {} on the first run\n//   ids       GHL ids: { locationId, pipelineId, stages: {name: id}, fields: {name: id} }\n// Each item is one contact to upsert, with optional tags to add and an optional pipeline stage to set.\n\nfunction plan(feed, snapshot, ids) {\n  const STAGES = ['New Sign-up', 'Shop Created', 'First Product Added', 'First Order', 'Paying', 'Churned'];\n  const TEST_SHOPS_UP_TO = 18; // ShopBot shop ids 1-18 are the owner's test shops\n  const PLAN = { paid: 'Monthly', trial: 'Free trial', trial_ending: 'Free trial', expired: 'Expired', lapsed: 'Expired' };\n  const EVENT_TAG = { trial_ending: 'trial - ending', expired: 'trial - expired', paid: 'plan - paid' };\n  const first = !snapshot || !snapshot.shops;\n  const before = first ? {} : snapshot.shops;\n  const pad = id => String(id).padStart(3, '0');\n  const email = id => `shop${pad(id)}@example.com`;\n  const date = d => (d ? `${d}T00:00:00.000Z` : undefined);\n  const items = [];\n  const extraTags = {}; // referral rewards, keyed by the inviting shop's id\n  const after = {};\n\n  for (const s of feed.shops) {\n    if (s.id <= TEST_SHOPS_UP_TO) continue;\n    const now = { stage: s.stage, sub: s.subscription, products: s.products, orders: s.orders, plan: s.plan,\n                  last: s.last_active_date, trialEnd: s.trial_end_date, paidUntil: s.paid_until };\n    after[s.id] = now;\n    const prev = before[s.id];\n    const isNew = !first && !prev;\n    const changed = !prev || Object.keys(now).some(k => now[k] !== prev[k]);\n    if (!changed) continue;\n\n    // \"shopbot\" goes through the add-tags call (upsert could replace existing tags): first run and new shops only\n    const tags = prev ? [] : ['shopbot'];\n    const subChanged = !prev || prev.sub !== now.sub;\n    if (subChanged && EVENT_TAG[now.sub]) tags.push(EVENT_TAG[now.sub]);\n    // The inviter's free month: when a shop they referred pays for the first time (seen happening, not on the first run).\n    if (prev && prev.sub !== 'paid' && now.sub === 'paid' && s.referred_by && s.referred_by > TEST_SHOPS_UP_TO) {\n      (extraTags[s.referred_by] = extraTags[s.referred_by] || []).push('referral - rewarded');\n    }\n\n    // Stage: only Shop Created -> First Product Added -> First Order here. Paying comes from the \"plan - paid\" tag\n    // (workflow \"Upgraded to Paid\") and Churned from \"Trial Expired\", so the bridge never fights the workflows.\n    let stageId = null;\n    let reopen = false;\n    const idx = STAGES.indexOf(now.stage);\n    if (idx >= 1 && idx <= 3) {\n      if (!prev) stageId = ids.stages[now.stage];                       // first run or new shop: set it\n      else if (idx > STAGES.indexOf(prev.stage)) { stageId = ids.stages[now.stage]; reopen = true; } // moved forward\n    }\n\n    const fields = [\n      ['ShopBot Shop ID', s.id], ['Product Count', s.products], ['Order Count', s.orders],\n      ['Signup Date', date(s.signup_date)], ['Last Active Date', date(s.last_active_date)],\n      ['Trial End Date', date(s.trial_end_date)], ['Plan', PLAN[s.subscription]],\n    ];\n    if (!prev) fields.push(['Shop Name', `Shop ${pad(s.id)}`]);\n    if (isNew) fields.push(['Lead Source', 'Telegram']);\n    const contact = {\n      locationId: ids.locationId, email: email(s.id), firstName: `Owner ${pad(s.id)}`, lastName: 'ShopBot',\n      customFields: fields.filter(([, v]) => v !== undefined).map(([name, v]) => ({ id: ids.fields[name], field_value: v })),\n    };\n    items.push({ shopId: s.id, isNew, contact, tags, stageId, reopen, opportunityName: `Shop ${pad(s.id)}` });\n  }\n\n  for (const [id, tags] of Object.entries(extraTags)) {\n    const item = items.find(i => i.shopId === Number(id));\n    if (item) item.tags.push(...tags);\n    else items.push({ shopId: Number(id), isNew: false, contact: { locationId: ids.locationId, email: email(id) },\n                      tags, stageId: null, reopen: false, opportunityName: `Shop ${pad(id)}` });\n  }\n  return { items, snapshot: { shops: after, at: feed.generated_at } };\n}\n\n\nconst ids = {\n  \"locationId\": \"YOUR_LOCATION_ID\",\n  \"pipelineId\": \"YOUR_PIPELINE_ID\",\n  \"stages\": {\n    \"Shop Created\": \"STAGE_ID_SHOP_CREATED\",\n    \"First Product Added\": \"STAGE_ID_FIRST_PRODUCT_ADDED\",\n    \"First Order\": \"STAGE_ID_FIRST_ORDER\"\n  },\n  \"fields\": {\n    \"ShopBot Shop ID\": \"FIELD_ID_SHOPBOT_SHOP_ID\",\n    \"Product Count\": \"FIELD_ID_PRODUCT_COUNT\",\n    \"Order Count\": \"FIELD_ID_ORDER_COUNT\",\n    \"Signup Date\": \"FIELD_ID_SIGNUP_DATE\",\n    \"Last Active Date\": \"FIELD_ID_LAST_ACTIVE_DATE\",\n    \"Trial End Date\": \"FIELD_ID_TRIAL_END_DATE\",\n    \"Plan\": \"FIELD_ID_PLAN\",\n    \"Shop Name\": \"FIELD_ID_SHOP_NAME\",\n    \"Lead Source\": \"FIELD_ID_LEAD_SOURCE\"\n  }\n};\nconst data = $getWorkflowStaticData('global');\nconst result = plan($input.first().json, data.snapshot, ids);\ndata.pending = result.snapshot; // becomes the snapshot only when the whole run worked (\"Save progress\")\nreturn result.items.map(item => ({ json: item }));"
+      }
+    },
+    {
+      "name": "Save contact in GHL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://services.leadconnectorhq.com/contacts/upsert",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.contact) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 2,
+              "batchInterval": 1000
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "GHL Private Integration"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "name": "Contact id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Pairs each GHL answer with its change (the HTTP node keeps the order).\nconst changes = $('What changed').all();\nreturn $input.all().map((answer, i) => ({ json: { ...changes[i].json, contactId: (answer.json.contact || {}).id } }));"
+      }
+    },
+    {
+      "name": "Tags to add?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Tags to add?-c",
+              "leftValue": "={{ $json.tags.length > 0 && !!$json.contactId }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Add tags",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contactId }}/tags",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tags: $json.tags }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 2,
+              "batchInterval": 1000
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "GHL Private Integration"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "name": "New stage?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "New stage?-c",
+              "leftValue": "={{ !!$json.stageId && !!$json.contactId }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Set pipeline stage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        420
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://services.leadconnectorhq.com/opportunities/upsert",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ locationId: 'YOUR_LOCATION_ID', pipelineId: 'YOUR_PIPELINE_ID', contactId: $json.contactId, pipelineStageId: $json.stageId, name: $json.opportunityName }, $json.reopen ? { status: 'open' } : {})) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 2,
+              "batchInterval": 1000
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "GHL Private Integration"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "name": "All done",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "numberInputs": 4
+      }
+    },
+    {
+      "name": "Save progress",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Only reached when every GHL call worked: from now on, the next run compares against this one.\nconst data = $getWorkflowStaticData('global');\nif (data.pending) { data.snapshot = data.pending; delete data.pending; }\nreturn [{ json: { saved: Object.keys((data.snapshot || {}).shops || {}).length, changes: $input.all().length } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Get ShopBot shops",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get ShopBot shops": {
+      "main": [
+        [
+          {
+            "node": "What changed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "What changed": {
+      "main": [
+        [
+          {
+            "node": "Save contact in GHL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save contact in GHL": {
+      "main": [
+        [
+          {
+            "node": "Contact id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contact id": {
+      "main": [
+        [
+          {
+            "node": "Tags to add?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "New stage?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tags to add?": {
+      "main": [
+        [
+          {
+            "node": "Add tags",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "All done",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "New stage?": {
+      "main": [
+        [
+          {
+            "node": "Set pipeline stage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "All done",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Add tags": {
+      "main": [
+        [
+          {
+            "node": "All done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set pipeline stage": {
+      "main": [
+        [
+          {
+            "node": "All done",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "All done": {
+      "main": [
+        [
+          {
+            "node": "Save progress",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

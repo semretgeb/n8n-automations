@@ -1,6 +1,6 @@
-# 16. GoHighLevel CRM for a real SaaS: sign-up → onboarding → calls → trial to paid → reviews and referrals → reactivation → dashboard
+# 16. GoHighLevel CRM for a real SaaS: sign-up → onboarding → calls → trial to paid → reviews and referrals → reactivation → n8n bridge → dashboard
 
-A complete GoHighLevel (GHL) sub-account for ShopBot, my Telegram store builder for small shops in Ethiopia, built around the things GHL clients on Upwork ask for most: custom fields and pipelines, a landing page with a form, speed-to-lead follow-up, a booking calendar with reminders and no-show follow-up, trial-to-paid emails, a feedback and referral loop, database reactivation of old leads, smart lists and a reporting dashboard.
+A complete GoHighLevel (GHL) sub-account for ShopBot, my Telegram store builder for small shops in Ethiopia, built around the things GHL clients on Upwork ask for most: custom fields and pipelines, a landing page with a form, speed-to-lead follow-up, a booking calendar with reminders and no-show follow-up, trial-to-paid emails, a feedback and referral loop, database reactivation of old leads, an n8n bridge that keeps GHL in step with the live app, smart lists and a reporting dashboard.
 
 It runs on real data: 306 shops that signed up to ShopBot between October and December 2026 were imported into GHL, with names and phone numbers replaced (Owner 200, shop200@example.com) before anything left ShopBot.
 
@@ -104,7 +104,25 @@ Every shop gets the same form and only the follow-up differs, so there is no rev
 
 Tested by moving a test shop to Paying, sending the form once with a 5 and once with a 2, and adding the referral tag. The Add Task step needs a user in the sub-account to assign the task to: in an account with no staff, GHL skips it.
 
-## 7. Smart lists and dashboard
+## 7. The ShopBot → GHL bridge (n8n)
+
+The workflows above react to tags and stage changes. This n8n workflow makes them happen by themselves, from what shop owners actually do in the bot.
+
+**ShopBot side:** a read-only endpoint `GET /crm/shops`, protected by a key in the `X-CRM-Key` header, returns one row per shop: ID, sign-up date, pipeline stage, product and order counts, plan, subscription state (trial, trial ending, expired, paid…), trial end, paid until, who referred it and when the owner was last active. It sends **no names, usernames or phone numbers**, and a test in ShopBot checks that. GHL only ever sees `Owner 123`, `shop123@example.com`, `Shop 123`.
+
+**n8n workflow "ShopBot -> GHL bridge"** (`gen-bridge.js` builds it, export in `shopbot-ghl-bridge.json`), every 15 minutes:
+1. Reads the feed.
+2. **What changed:** compares it with the last run, kept in the workflow's static data (`bridge-logic.js`). Only shops that changed go on.
+3. Upserts each changed contact (fields: products, orders, plan, trial end, last active). New sign-ups appear as new contacts.
+4. Adds event tags, which start the workflows: `trial - ending` (3 days left), `trial - expired`, `plan - paid`, and `referral - rewarded` on the inviting shop when a shop it referred pays for the first time.
+5. Moves the opportunity forward (Shop Created → First Product Added → First Order) and reopens it if a reactivation had marked it Lost. Stages never move back, and Paying and Churned stay with the workflows that own them.
+6. **Save progress:** only when every GHL call worked does this run become the new "last run", so a failed run is simply redone next time. Every call is safe to repeat.
+
+The GHL token allows 25 requests per 10 seconds and 10,000 a day, so calls go out at 2 per second with retries. The first run synced 344 shops in 12 minutes. After that a run usually finds a handful of changes, or none, and takes a second.
+
+`bridge-test.js` checks the logic without touching GHL: first run, a quiet run, new shops, forward and backward stage changes, each subscription change and the referral reward.
+
+## 8. Smart lists and dashboard
 
 Smart lists: All shops, New this week, In onboarding, Ready for reactivation (excludes `do not contact`).
 
@@ -130,6 +148,9 @@ Every workflow was tested end to end with test sign-ups and imported shops, usin
 | `phase4.js` | Creates the Trial End Date field, the trial and plan tags and the price custom value (safe to run again) |
 | `trialshop.js <n> "<shop>" [daysLeft]` | Creates a test shop on a free trial (`test<n>@example.com`) with its opportunity |
 | `phase6.js` | Creates the feedback and referral fields and tags, and saves the feedback form link once the form exists (safe to run again) |
+| `bridge-logic.js` | Works out what changed between two ShopBot feeds and what to send to GHL (used inside the n8n workflow) |
+| `bridge-test.js [feed.json]` | Checks the bridge logic with made-up shops; with a real feed, shows what a first run would do |
+| `gen-bridge.js [export]` | Builds the n8n bridge workflow: real IDs for import, or placeholders for GitHub |
 
 The sandbox account has no email credit, so its emails show as failed in the conversation and the execution log; the log still shows every step running in order.
 
@@ -142,3 +163,4 @@ The sandbox account has no email credit, so its emails show as failed in the con
 5. Run `node phase3.js` to create the calendar, then build the three call workflows in section 4.
 6. Run `node phase4.js`, then build the three trial workflows in section 5.
 7. Run `node phase6.js`, build the "ShopBot Feedback" form with the new fields, run `node phase6.js` again to save its link, then build the three workflows in section 6. Add at least one staff user so the follow-up task can be assigned.
+8. Bridge: set `CRM_KEY` on the ShopBot server, put `SHOPBOT_CRM_URL` and `CRM_KEY` in this folder's `.env`, create an n8n Header Auth credential "ShopBot CRM key" (header `X-CRM-Key`), then `node gen-bridge.js`, import `bridge-live.json` into n8n and activate it.

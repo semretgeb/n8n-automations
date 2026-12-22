@@ -20,3 +20,7 @@
 # project 16 (real IDs)
 16-ghl-shopbot-crm/ids.json
 16-ghl-shopbot-crm/ghl-import.csv
+
+# project 16 bridge (real IDs, secrets)
+16-ghl-shopbot-crm/bridge-live.json
+16-ghl-shopbot-crm/crm-cred.json
