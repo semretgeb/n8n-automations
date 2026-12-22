@@ -1,6 +1,6 @@
-# 16. GoHighLevel CRM for a real SaaS: sign-up → onboarding → calls → trial to paid → reactivation → dashboard
+# 16. GoHighLevel CRM for a real SaaS: sign-up → onboarding → calls → trial to paid → reviews and referrals → reactivation → dashboard
 
-A complete GoHighLevel (GHL) sub-account for ShopBot, my Telegram store builder for small shops in Ethiopia, built around the things GHL clients on Upwork ask for most: custom fields and pipelines, a landing page with a form, speed-to-lead follow-up, a booking calendar with reminders and no-show follow-up, trial-to-paid emails, database reactivation of old leads, smart lists and a reporting dashboard.
+A complete GoHighLevel (GHL) sub-account for ShopBot, my Telegram store builder for small shops in Ethiopia, built around the things GHL clients on Upwork ask for most: custom fields and pipelines, a landing page with a form, speed-to-lead follow-up, a booking calendar with reminders and no-show follow-up, trial-to-paid emails, a feedback and referral loop, database reactivation of old leads, smart lists and a reporting dashboard.
 
 It runs on real data: 306 shops that signed up to ShopBot between October and December 2026 were imported into GHL, with names and phone numbers replaced (Owner 200, shop200@example.com) before anything left ShopBot.
 
@@ -88,7 +88,23 @@ ShopBot shops get a 21-day free trial, then pay monthly inside the bot (💳 Sub
 
 Tested with three trial shops made by `trialshop.js`: one paid partway through the trial (Paying, trial emails stopped), and two never paid (Plan Expired, then Churned / Lost after the waits).
 
-## 6. Smart lists and dashboard
+## 6. Reviews and referrals
+
+ShopBot already has a referral program: each shop has an invite link, and when an invited shop pays its first month the inviter gets 30 days free. `phase6.js` adds the feedback fields (ShopBot Rating 1 to 5, Feedback, Share Permission), a Referred By field, the review and referral tags, and the link to the "ShopBot Feedback" form as a custom value.
+
+**Workflow "ShopBot – Review Request"** (trigger: opportunity moved to Paying): 7 days later it tags `review - asked` and emails the 30-second feedback form.
+
+**Workflow "ShopBot – Feedback Received"** (trigger: the feedback form is submitted):
+- **Rating 4 or 5:** tag `review - happy`, a notification with the comment and whether it may be shared, and an email asking them to invite another seller with their link.
+- **Rating 1 to 3:** tag `review - unhappy`, an urgent notification, a task "Call &lt;shop&gt; about their feedback" due the next day, and an apology email with the booking link.
+
+Every shop gets the same form and only the follow-up differs, so there is no review gating (sending only happy customers to a public review site, which Google doesn't allow).
+
+**Workflow "ShopBot – Referral Rewarded"** (trigger: `referral - rewarded`, added when ShopBot gives the inviter the free month): a notification and a thank-you email, then the tag is removed so the next referral runs it again.
+
+Tested by moving a test shop to Paying, sending the form once with a 5 and once with a 2, and adding the referral tag. The Add Task step needs a user in the sub-account to assign the task to: in an account with no staff, GHL skips it.
+
+## 7. Smart lists and dashboard
 
 Smart lists: All shops, New this week, In onboarding, Ready for reactivation (excludes `do not contact`).
 
@@ -113,6 +129,7 @@ Every workflow was tested end to end with test sign-ups and imported shops, usin
 | `status.js <appointmentId> <status>` | Marks a call as `noshow`, `showed`, `confirmed` or `cancelled`, to test the call-outcome workflows |
 | `phase4.js` | Creates the Trial End Date field, the trial and plan tags and the price custom value (safe to run again) |
 | `trialshop.js <n> "<shop>" [daysLeft]` | Creates a test shop on a free trial (`test<n>@example.com`) with its opportunity |
+| `phase6.js` | Creates the feedback and referral fields and tags, and saves the feedback form link once the form exists (safe to run again) |
 
 The sandbox account has no email credit, so its emails show as failed in the conversation and the execution log; the log still shows every step running in order.
 
@@ -124,3 +141,4 @@ The sandbox account has no email credit, so its emails show as failed in the con
 4. Build the form, landing page and three workflows as described above, then import the CSV from `make-import.js` with "Create new opportunities".
 5. Run `node phase3.js` to create the calendar, then build the three call workflows in section 4.
 6. Run `node phase4.js`, then build the three trial workflows in section 5.
+7. Run `node phase6.js`, build the "ShopBot Feedback" form with the new fields, run `node phase6.js` again to save its link, then build the three workflows in section 6. Add at least one staff user so the follow-up task can be assigned.
