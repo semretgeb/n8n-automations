@@ -76,17 +76,21 @@ Moving a shop forward in the pipeline removes it from this workflow too.
 
 Tested by booking calls through the API with `book.js` and changing their status with `status.js`. The execution log showed the 1-hour wait holding the contact until exactly an hour before the call and the reminder running at that moment.
 
-## 5. Trial to paid
+## 5. Trial to paid ("pay when you sell")
 
-ShopBot shops get a 21-day free trial, then pay monthly inside the bot (💳 Subscription, with Chapa or a payment screenshot the admin approves). `phase4.js` adds a Trial End Date field, the tags `trial - ending`, `trial - expired` and `plan - paid`, and the price as a custom value. ShopBot adds the tags when the event happens in the bot (through n8n in phase 7), so GHL never has to guess from dates.
+ShopBot's plan: a 10-day free trial, then the first 5 orders every calendar month are free. In a month with more, the shop owes ETB 500 within 7 days, paid inside the bot (💳 Subscription, with Chapa or a payment screenshot the admin approves). Not paid by then, the shop pauses until it is. A quiet month costs nothing, so a shop can go free → payment due → paid → free again every month.
 
-**Workflow "ShopBot – Trial Ending"** (trigger: `trial - ending`, 3 days before the end): an email with the end date, the price, how to pay and the booking link; 2 days later, if the shop still hasn't paid, a "last day" reminder.
+`phase4.js` adds the Trial End Date, Payment Due Date and Free Orders Used fields, the Plan options (Free trial, Free orders, Payment due, Monthly, Expired), the state tags `trial - ending`, `payment - due`, `payment - missed` and `plan - paid`, and the price and free-order count as custom values. The bridge (section 7) adds each state tag when the state starts and removes it when it ends, so the workflows run again every month.
 
-**Workflow "ShopBot – Trial Expired"** (trigger: `trial - expired`): sets Plan to Expired and sends "your shop is paused, nothing is deleted". After 3 days without payment it asks what stopped them and offers a call. After 4 more days the opportunity moves to **Churned** and is marked Lost, and `segment - expired` is added.
+**Workflow "ShopBot – Trial Ending"** (trigger: `trial - ending`, 3 days before the trial ends): explains what happens next (the shop stays open, 5 orders a month free, ETB 500 only in busier months) and offers a call.
 
-**Workflow "ShopBot – Upgraded to Paid"** (trigger: `plan - paid`): sets Plan to Monthly, clears the trial tags, removes the shop from both trial workflows, moves the opportunity to **Paying**, notifies me and sends a thank-you email with a tip for getting more orders.
+**Workflow "ShopBot – Payment Due"** (trigger: `payment - due`): notifies me and emails "great month, you passed 5 orders, please pay by {date}"; 4 days later, if the tag is still there, a "3 days left" reminder.
 
-Tested with three trial shops made by `trialshop.js`: one paid partway through the trial (Paying, trial emails stopped), and two never paid (Plan Expired, then Churned / Lost after the waits).
+**Workflow "ShopBot – Shop Paused"** (trigger: `payment - missed`): sets Plan to Expired and sends "your shop is paused, nothing is deleted". After 3 days without payment it asks what stopped them and offers a call. After 4 more days the opportunity moves to **Churned** and is marked Lost, and `segment - expired` is added.
+
+**Workflow "ShopBot – Paid"** (trigger: `plan - paid`): sets Plan to Monthly, clears the trial and payment tags, removes the shop from the three workflows above, moves the opportunity to **Paying**, notifies me and sends a short receipt.
+
+Tested with test shops made by `trialshop.js`: one went through two months of billing (due → paid → due again → missed: Plan Monthly, then Expired), and the earlier trial shops paid partway or never paid (Paying, or Churned / Lost after the waits).
 
 ## 6. Reviews and referrals
 
@@ -108,17 +112,17 @@ Tested by moving a test shop to Paying, sending the form once with a 5 and once 
 
 The workflows above react to tags and stage changes. This n8n workflow makes them happen by themselves, from what shop owners actually do in the bot.
 
-**ShopBot side:** a read-only endpoint `GET /crm/shops`, protected by a key in the `X-CRM-Key` header, returns one row per shop: ID, sign-up date, pipeline stage, product and order counts, plan, subscription state (trial, trial ending, expired, paid…), trial end, paid until, who referred it and when the owner was last active. It sends **no names, usernames or phone numbers**, and a test in ShopBot checks that. GHL only ever sees `Owner 123`, `shop123@example.com`, `Shop 123`.
+**ShopBot side:** a read-only endpoint `GET /crm/shops`, protected by a key in the `X-CRM-Key` header, returns one row per shop: ID, sign-up date, pipeline stage, product and order counts, plan, subscription state (trial, trial ending, free orders, payment due, paid, missed payment…), free orders used this month, trial end, payment due date, paid until, who referred it and when the owner was last active. It sends **no names, usernames or phone numbers**, and a test in ShopBot checks that. GHL only ever sees `Owner 123`, `shop123@example.com`, `Shop 123`.
 
 **n8n workflow "ShopBot -> GHL bridge"** (`gen-bridge.js` builds it, export in `shopbot-ghl-bridge.json`), every 15 minutes:
 1. Reads the feed.
 2. **What changed:** compares it with the last run, kept in the workflow's static data (`bridge-logic.js`). Only shops that changed go on.
 3. Upserts each changed contact (fields: products, orders, plan, trial end, last active). New sign-ups appear as new contacts.
-4. Adds event tags, which start the workflows: `trial - ending` (3 days left), `trial - expired`, `plan - paid`, and `referral - rewarded` on the inviting shop when a shop it referred pays for the first time.
+4. Adds and removes state tags, which start the workflows: `trial - ending` (3 days left), `payment - due`, `payment - missed`, `plan - paid` (each removed when that state ends, so next month's bill starts the workflows again), and `referral - rewarded` on the inviting shop when a shop it referred pays for the first time.
 5. Moves the opportunity forward (Shop Created → First Product Added → First Order) and reopens it if a reactivation had marked it Lost. Stages never move back, and Paying and Churned stay with the workflows that own them.
 6. **Save progress:** only when every GHL call worked does this run become the new "last run", so a failed run is simply redone next time. Every call is safe to repeat.
 
-The GHL token allows 25 requests per 10 seconds and 10,000 a day, so calls go out at 2 per second with retries. The first run synced 344 shops in 12 minutes. After that a run usually finds a handful of changes, or none, and takes a second.
+The GHL token allows 25 requests per 10 seconds and 10,000 a day, and other scripts share it, so calls go out one every 0.6 seconds. A failed call doesn't stop the run or resend everything: it is marked on its row, and Save progress then keeps the last snapshot so the next run redoes those changes. A full sync of 344 shops takes about 11 minutes. After that a run usually finds a handful of changes, or none, and takes a second.
 
 `bridge-test.js` checks the logic without touching GHL: first run, a quiet run, new shops, forward and backward stage changes, each subscription change and the referral reward.
 

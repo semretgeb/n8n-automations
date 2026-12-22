@@ -25,17 +25,38 @@ r = plan(feedOf([shop(20, { stage: 'First Product Added', products: 3 }), shop(2
   shop(22, { subscription: 'paid', stage: 'Paying' }), shop(23, { referred_by: 20 })]), snap, ids);
 const by = Object.fromEntries(r.items.map(i => [i.shopId, i]));
 assert(by[20].stageId === 'S2' && by[20].reopen && by[20].tags.length === 0);
-assert.deepStrictEqual(by[21].tags, ['trial - expired']);
+assert.deepStrictEqual(by[21].tags, ['payment - missed']);
+assert.deepStrictEqual(by[21].removeTags, ['trial - ending']);
 assert(by[23].isNew && by[23].tags[0] === 'shopbot' && by[23].stageId === 'S1');
 assert(by[23].contact.customFields.some(f => f.id === 'F:Lead Source'));
 assert(by[23].contact.customFields.some(f => f.id === 'F:Shop Name' && f.field_value === 'Shop 023'));
 assert(!by[22]);
 r = plan(feedOf([shop(20, { stage: 'First Product Added', products: 3 }), shop(21, { subscription: 'expired' }),
-  shop(22, { subscription: 'paid', stage: 'Paying' }), shop(23, { referred_by: 20, subscription: 'paid', stage: 'Paying' })]), r.snapshot, ids);
+  shop(22, { subscription: 'paid', stage: 'Paying' }), shop(23, { referred_by: 20, subscription: 'paid', stage: 'Paying', paid_until: '2027-01-20' })]), r.snapshot, ids);
 const by2 = Object.fromEntries(r.items.map(i => [i.shopId, i]));
 assert.deepStrictEqual(by2[23].tags, ['plan - paid']);
 assert.deepStrictEqual(by2[20].tags, ['referral - rewarded']);   // the inviter gets the reward tag
 assert.strictEqual(by2[20].contact.email, 'shop020@example.com');
+
+// Monthly cycle: free -> payment_due -> paid -> free -> payment_due. Each state tag comes and goes, so workflows rerun;
+// the referral reward is only for the first payment ever.
+let cyc = plan(feedOf([shop(30, { subscription: 'free', referred_by: 20 })]), { shops: { 20: snap.shops[20] } }, ids).snapshot;
+const step = (o) => { const x = plan(feedOf([shop(30, { referred_by: 20, ...o })]), cyc, ids); cyc = x.snapshot; return x.items; };
+let it = step({ subscription: 'payment_due', pay_due_date: '2027-01-08', free_orders_used: 6 });
+assert.deepStrictEqual([it[0].tags, it[0].removeTags], [['payment - due'], []]);
+assert(it[0].contact.customFields.some(f => f.id === 'F:Payment Due Date' && f.field_value === '2027-01-08T00:00:00.000Z'));
+assert(it[0].contact.customFields.some(f => f.id === 'F:Plan' && f.field_value === 'Payment due'));
+it = step({ subscription: 'paid', stage: 'Paying', paid_until: '2027-02-01' });
+assert.deepStrictEqual([it[0].tags, it[0].removeTags], [['plan - paid'], ['payment - due']]);
+assert.deepStrictEqual(it.find(i => i.shopId === 20).tags, ['referral - rewarded']);
+it = step({ subscription: 'free', stage: 'Paying', paid_until: '2027-02-01' });
+assert.deepStrictEqual([it[0].tags, it[0].removeTags], [[], ['plan - paid']]);
+it = step({ subscription: 'payment_due', stage: 'Paying', paid_until: '2027-02-01', pay_due_date: '2027-03-08' });
+assert.deepStrictEqual(it[0].tags, ['payment - due']);
+it = step({ subscription: 'paid', stage: 'Paying', paid_until: '2027-04-01' });
+assert(!it.some(i => i.shopId === 20));                          // second payment: no new reward
+it = step({ subscription: 'lapsed', stage: 'Paying', paid_until: '2027-04-01' });
+assert.deepStrictEqual([it[0].tags, it[0].removeTags], [['payment - missed'], ['plan - paid']]);
 
 // Backwards (products deleted) never moves the stage back
 r = plan(feedOf([shop(20, { stage: 'Shop Created', products: 1 })]), { shops: { 20: { ...snap.shops[20], stage: 'First Product Added' } } }, ids);

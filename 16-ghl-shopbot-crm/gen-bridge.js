@@ -12,7 +12,7 @@ const ghlEnv = Object.fromEntries(fs.readFileSync(path.join(__dirname, '..', '13
   .split(/\r?\n/).filter(l => l.includes('=')).map(l => { const i = l.indexOf('='); return [l.slice(0, i).trim(), l.slice(i + 1).trim()]; }));
 const real = require('./ids.json');
 
-const FIELD_NAMES = ['ShopBot Shop ID', 'Product Count', 'Order Count', 'Signup Date', 'Last Active Date', 'Trial End Date', 'Plan', 'Shop Name', 'Lead Source'];
+const FIELD_NAMES = ['ShopBot Shop ID', 'Product Count', 'Order Count', 'Signup Date', 'Last Active Date', 'Trial End Date', 'Plan', 'Shop Name', 'Lead Source', 'Payment Due Date', 'Free Orders Used'];
 const STAGE_NAMES = ['Shop Created', 'First Product Added', 'First Order'];
 const ids = live ? {
   locationId: ghlEnv.GHL_LOCATION_ID,
@@ -50,12 +50,14 @@ function ghl(name, pos, method, url, body) {
       sendHeaders: true,
       headerParameters: { parameters: [{ name: 'Version', value: '2021-07-28' }, { name: 'Accept', value: 'application/json' }] },
       sendBody: true, specifyBody: 'json', jsonBody: body,
-      // This token may make 25 requests per 10 seconds (x-ratelimit-max) and 10,000 a day: 2 per second stays under it
-      options: { batching: { batch: { batchSize: 2, batchInterval: 1000 } } },
+      // This token may make 25 requests per 10 seconds (x-ratelimit-max) and 10,000 a day. One call every 0.6 s is about
+      // 17 per 10 s, leaving room for other scripts using the same token.
+      options: { batching: { batch: { batchSize: 1, batchInterval: 600 } } },
     },
     credentials: ghlCred,
-    // every call is safe to repeat (upsert, add tag, upsert opportunity), so a retry can't do harm
-    retryOnFail: true, maxTries: 3, waitBetweenTries: 5000,
+    // A failed call doesn't stop the run (a node retry would resend every item): it is marked on its row, and
+    // "Save progress" then keeps the last snapshot, so the next run redoes these changes. Every call is safe to repeat.
+    onError: 'continueRegularOutput',
   };
 }
 function ifNode(name, pos, expr) {
@@ -83,27 +85,36 @@ const nodes = [
   { name: 'Contact id', type: 'n8n-nodes-base.code', typeVersion: 2, position: [880, 300],
     parameters: { jsCode: `// Pairs each GHL answer with its change (the HTTP node keeps the order).
 const changes = $('What changed').all();
-return $input.all().map((answer, i) => ({ json: { ...changes[i].json, contactId: (answer.json.contact || {}).id } }));` } },
+return $input.all().map((answer, i) => {
+  const contactId = (answer.json.contact || {}).id;
+  return { json: { ...changes[i].json, contactId, failed: !contactId } };
+});` } },
   ifNode('Tags to add?', [1100, 200], '={{ $json.tags.length > 0 && !!$json.contactId }}'),
   ghl('Add tags', [1320, 200], 'POST', `=${GHL}/contacts/{{ $json.contactId }}/tags`, '={{ JSON.stringify({ tags: $json.tags }) }}'),
+  ifNode('Tags to remove?', [1100, 640], '={{ $json.removeTags.length > 0 && !!$json.contactId }}'),
+  ghl('Remove tags', [1320, 640], 'DELETE', `=${GHL}/contacts/{{ $json.contactId }}/tags`, '={{ JSON.stringify({ tags: $json.removeTags }) }}'),
   ifNode('New stage?', [1100, 420], '={{ !!$json.stageId && !!$json.contactId }}'),
   ghl('Set pipeline stage', [1320, 420], 'POST', `${GHL}/opportunities/upsert`,
     `={{ JSON.stringify(Object.assign({ locationId: '${ids.locationId}', pipelineId: '${ids.pipelineId}', contactId: $json.contactId, pipelineStageId: $json.stageId, name: $json.opportunityName }, $json.reopen ? { status: 'open' } : {})) }}`),
-  { name: 'All done', type: 'n8n-nodes-base.merge', typeVersion: 3, position: [1540, 300], parameters: { numberInputs: 4 } },
+  { name: 'All done', type: 'n8n-nodes-base.merge', typeVersion: 3, position: [1540, 300], parameters: { numberInputs: 6 } },
   { name: 'Save progress', type: 'n8n-nodes-base.code', typeVersion: 2, position: [1760, 300],
-    parameters: { jsCode: `// Only reached when every GHL call worked: from now on, the next run compares against this one.
+    parameters: { jsCode: `// Only when every GHL call worked does this run become the one the next run compares against.
 const data = $getWorkflowStaticData('global');
+const failed = $input.all().filter(i => i.json.failed || i.json.error).length;
+if (failed) return [{ json: { saved: false, failed, note: 'kept the last snapshot: the next run redoes these changes' } }];
 if (data.pending) { data.snapshot = data.pending; delete data.pending; }
-return [{ json: { saved: Object.keys((data.snapshot || {}).shops || {}).length, changes: $input.all().length } }];` } },
+return [{ json: { saved: true, shops: Object.keys((data.snapshot || {}).shops || {}).length, changes: $input.all().length } }];` } },
 ];
 
 const link = (from, to, out = 0, input = 0) => ({ node: to, type: 'main', index: input, _from: from, _out: out });
 const edges = [
   link('Every 15 minutes', 'Get ShopBot shops'), link('Get ShopBot shops', 'What changed'), link('What changed', 'Save contact in GHL'),
-  link('Save contact in GHL', 'Contact id'), link('Contact id', 'Tags to add?'), link('Contact id', 'New stage?'),
+  link('Save contact in GHL', 'Contact id'), link('Contact id', 'Tags to add?'), link('Contact id', 'New stage?'), link('Contact id', 'Tags to remove?'),
   link('Tags to add?', 'Add tags'), link('New stage?', 'Set pipeline stage'),
   link('Add tags', 'All done', 0, 0), link('Tags to add?', 'All done', 1, 1),
-  link('Set pipeline stage', 'All done', 0, 2), link('New stage?', 'All done', 1, 3), link('All done', 'Save progress'),
+  link('Set pipeline stage', 'All done', 0, 2), link('New stage?', 'All done', 1, 3),
+  link('Tags to remove?', 'Remove tags'), link('Remove tags', 'All done', 0, 4), link('Tags to remove?', 'All done', 1, 5),
+  link('All done', 'Save progress'),
 ];
 const connections = {};
 for (const e of edges) {
