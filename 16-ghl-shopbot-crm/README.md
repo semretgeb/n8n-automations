@@ -6,6 +6,8 @@ It runs on real data: 306 shops that signed up to ShopBot between October and De
 
 ![The ShopBot – Overview dashboard](screenshots/6-dashboard.png)
 
+**Install it in your own GHL account:** [GHL snapshot](https://affiliates.gohighlevel.com/?fp_ref=hilcoe-demo-agency-a25b1e&share=J7EuWGTo13B4nqC5rZBf) (pipeline, fields, custom values, tags, forms, calendar, workflows and landing page; no contacts).
+
 ## What's in the account
 
 **Custom fields (12):** Shop Name, Shop Category, Telegram Username, ShopBot Shop ID, Product Count, Order Count, Plan, Signup Date, Last Active Date, Preferred Language, Lead Source and Message Consent.
@@ -76,6 +78,9 @@ Moving a shop forward in the pipeline removes it from this workflow too.
 
 Tested by booking calls through the API with `book.js` and changing their status with `status.js`. The execution log showed the 1-hour wait holding the contact until exactly an hour before the call and the reminder running at that moment.
 
+![The booking page](screenshots/9-booking-page.png)
+![Workflow: call booked, confirmation and two reminders](screenshots/10-workflow-call-booked.png)
+
 ## 5. Trial to paid ("pay when you sell")
 
 ShopBot's plan: a 10-day free trial, then the first 5 orders every calendar month are free. In a month with more, the shop owes ETB 500 within 7 days, paid inside the bot (💳 Subscription, with Chapa or a payment screenshot the admin approves). Not paid by then, the shop pauses until it is. A quiet month costs nothing, so a shop can go free → payment due → paid → free again every month.
@@ -92,6 +97,8 @@ ShopBot's plan: a 10-day free trial, then the first 5 orders every calendar mont
 
 Tested with test shops made by `trialshop.js`: one went through two months of billing (due → paid → due again → missed: Plan Monthly, then Expired), and the earlier trial shops paid partway or never paid (Paying, or Churned / Lost after the waits).
 
+![Workflow: payment due, with a reminder if still unpaid](screenshots/11-workflow-payment-due.png)
+
 ## 6. Reviews and referrals
 
 ShopBot already has a referral program: each shop has an invite link, and when an invited shop pays its first month the inviter gets 30 days free. `phase6.js` adds the feedback fields (ShopBot Rating 1 to 5, Feedback, Share Permission), a Referred By field, the review and referral tags, and the link to the "ShopBot Feedback" form as a custom value.
@@ -107,6 +114,8 @@ Every shop gets the same form and only the follow-up differs, so there is no rev
 **Workflow "ShopBot – Referral Rewarded"** (trigger: `referral - rewarded`, added when ShopBot gives the inviter the free month): a notification and a thank-you email, then the tag is removed so the next referral runs it again.
 
 Tested by moving a test shop to Paying, sending the form once with a 5 and once with a 2, and adding the referral tag. The Add Task step needs a user in the sub-account to assign the task to: in an account with no staff, GHL skips it.
+
+![Workflow: feedback received, happy and unhappy branches](screenshots/12-workflow-feedback.png)
 
 ## 7. The ShopBot → GHL bridge (n8n)
 
@@ -125,6 +134,8 @@ The workflows above react to tags and stage changes. This n8n workflow makes the
 The GHL token allows 25 requests per 10 seconds and 10,000 a day, and other scripts share it, so calls go out one every 0.6 seconds. A failed call doesn't stop the run or resend everything: it is marked on its row, and Save progress then keeps the last snapshot so the next run redoes those changes. A full sync of 344 shops takes about 11 minutes. After that a run usually finds a handful of changes, or none, and takes a second.
 
 `bridge-test.js` checks the logic without touching GHL: first run, a quiet run, new shops, forward and backward stage changes, each subscription change and the referral reward.
+
+![The n8n bridge workflow](screenshots/13-n8n-bridge.png)
 
 ## 8. Smart lists and dashboard
 
@@ -159,6 +170,8 @@ Every workflow was tested end to end with test sign-ups and imported shops, usin
 The sandbox account has no email credit, so its emails show as failed in the conversation and the execution log; the log still shows every step running in order.
 
 ## Setup
+
+**Fastest:** install the [snapshot](https://affiliates.gohighlevel.com/?fp_ref=hilcoe-demo-agency-a25b1e&share=J7EuWGTo13B4nqC5rZBf) into a new sub-account, then set the custom values (sender name, bot link, booking link, feedback form link, price) and add a staff user. The steps below rebuild it from scratch with the scripts.
 
 1. In the sub-account: Settings → Private Integrations → create a token with contacts, opportunities, custom fields, custom values, tags, forms, workflows and calendars scopes.
 2. Put `GHL_TOKEN` and `GHL_LOCATION_ID` in `../13-ghl-speed-to-lead/.env` (the scripts share project 13's sandbox account) and run `node setup.js`.
