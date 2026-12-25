@@ -145,6 +145,26 @@ Smart lists: All shops, New this week, In onboarding, Ready for reactivation (ex
 
 Dashboard "ShopBot – Overview": shops by stage, open vs lost, and counts for total shops, in onboarding, in reactivation, no response, and shops with products but no orders. Every number was checked against the GHL API.
 
+## 9. Seller funnel (landing page to booked call)
+
+![The landing page](screenshots/14-funnel-landing.png)
+
+Funnel **ShopBot – Sellers** in GHL Sites, four steps:
+
+| Step | What it does |
+|---|---|
+| Landing | Main page with an English / Amharic switch. "Open my shop free" goes straight to the bot; "Get free setup help" goes to the next step |
+| Setup help | The **ShopBot Sign-up** form. Submitting it starts **ShopBot – New Sign-up**, then opens the booking step |
+| Book a call | The **ShopBot Onboarding Call** calendar. Booking starts **ShopBot – Call Booked**, then redirects to the thank-you step |
+| Thank you | Confirms the booking and links to the bot |
+
+Each page is one **Custom JS/HTML** element; the code is in [`funnel/`](funnel) (`landing.html`, `help.html`, `call.html`, `thanks.html`). The form and calendar are GHL's own embeds, so submissions and bookings land in the CRM and fire the workflows. The form's "On submit → Open URL" and the calendar's redirect link the steps together.
+
+![The help page with the sign-up form](screenshots/15-funnel-help-form.png)
+![The funnel steps in GHL](screenshots/16-funnel-steps.png)
+
+Tested end to end with a test contact: the form created the contact and the opportunity (tags `shopbot`, `nurture - onboarding`), the booking created a confirmed appointment and the tag `call - booked`, and the visitor ended on the thank-you page.
+
 ## Testing
 
 Every workflow was tested end to end with test sign-ups and imported shops, using 2-minute waits before switching to days. The helper scripts read and change the account through the GHL API v2:

@@ -1,0 +1,30 @@
+<!-- ShopBot funnel: help.html. Paste into one GHL "Custom JS/HTML" element (full-width section, padding 0). -->
+<div id="sb">
+<style>
+#sb{--blue:#1f8fd6;--dark:#0f2233;--muted:#5b6b7a;font-family:"Noto Sans Ethiopic","Inter",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--dark);line-height:1.55}
+#sb *{box-sizing:border-box;margin:0}#sb a{text-decoration:none}
+#sb .top{display:flex;justify-content:space-between;align-items:center;padding:18px 20px;max-width:1080px;margin:0 auto}
+#sb .logo{font-weight:800;font-size:22px;color:var(--dark)}#sb .logo span{color:var(--blue)}
+#sb .lang{border:1px solid #cfdbe5;background:#fff;border-radius:20px;padding:6px 14px;cursor:pointer;font:inherit;font-size:14px}
+#sb .box{max-width:720px;margin:0 auto;padding:30px 20px 70px;text-align:center}
+#sb h1{font-size:38px;line-height:1.2;font-weight:800}
+#sb .lead{font-size:18px;color:var(--muted);margin:14px 0 28px}
+#sb .card{background:#fff;border-radius:18px;box-shadow:0 10px 30px rgba(15,34,51,.08);padding:10px;text-align:left}
+#sb iframe{width:100%;border:none;border-radius:12px;display:block}
+#sb .btn{display:inline-block;padding:15px 26px;border-radius:12px;font-weight:700;font-size:17px;background:var(--blue);color:#fff}
+#sb .steps{display:flex;justify-content:center;gap:8px;margin-bottom:22px;font-size:14px;color:var(--muted)}
+#sb .steps b{color:var(--blue)}
+#sb .note{margin-top:18px;font-size:14px;color:var(--muted)}
+#sb [data-am]{display:none}#sb.am [data-en]{display:none}#sb.am [data-am]{display:revert}
+@media(max-width:820px){#sb h1{font-size:28px}#sb .btn{width:100%;text-align:center}}
+</style>
+<div class="top"><div class="logo">Shop<span>Bot</span></div><button class="lang" type="button" onclick="document.getElementById('sb').classList.toggle('am')"><span data-en>አማርኛ</span><span data-am>English</span></button></div>
+<div class="box">
+<p class="steps"><span data-en><b>Step 1 of 2</b> · Your details</span><span data-am><b>ደረጃ 1 ከ2</b> · የእርስዎ መረጃ</span></p>
+<h1><span data-en>Get free help setting up your shop</span><span data-am>ሱቅዎን ለማዋቀር ነጻ እገዛ ያግኙ</span></h1>
+<p class="lead"><span data-en>Leave your details, then pick a time for a free 20-minute call. We'll set up your shop and add your first products together.</span><span data-am>መረጃዎን ይተዉ፣ ከዚያ ለነጻ የ20 ደቂቃ ጥሪ ሰዓት ይምረጡ። ሱቅዎን አብረን እናዋቅራለን፣ የመጀመሪያ ምርቶችዎንም እንጨምራለን።</span></p>
+<div class="card"><iframe src="https://api.leadconnectorhq.com/widget/form/rrJreP69aNEX4hM50g33" style="min-height:720px" id="inline-rrJreP69aNEX4hM50g33" data-layout="{'id':'INLINE'}" data-form-name="ShopBot Sign-up" data-form-id="rrJreP69aNEX4hM50g33" title="ShopBot Sign-up"></iframe></div>
+<script src="https://link.msgsndr.com/js/form_embed.js"></script>
+<p class="note"><span data-en>Free. No payment details needed.</span><span data-am>ነጻ ነው። የክፍያ መረጃ አያስፈልግም።</span></p>
+</div>
+</div>

@@ -24,3 +24,4 @@
 # project 16 bridge (real IDs, secrets)
 16-ghl-shopbot-crm/bridge-live.json
 16-ghl-shopbot-crm/crm-cred.json
+16-ghl-shopbot-crm/baseline-*.json
