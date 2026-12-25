@@ -165,6 +165,33 @@ Each page is one **Custom JS/HTML** element; the code is in [`funnel/`](funnel) 
 
 Tested end to end with a test contact: the form created the contact and the opportunity (tags `shopbot`, `nurture - onboarding`), the booking created a confirmed appointment and the tag `call - booked`, and the visitor ended on the thank-you page.
 
+## 10. Meta Pixel and Conversions API
+
+The funnel reports to a Meta dataset twice: from the visitor's browser (Pixel) and from the server (Conversions API), so conversions still count when a browser blocks the Pixel.
+
+**Browser (Pixel)**, in the funnel page code:
+
+| Page | Events |
+|---|---|
+| Landing | PageView, plus custom event `OpenBot` on "Open my shop free" |
+| Setup help | PageView |
+| Book a call | PageView + **Lead** (the visitor lands here right after the form) |
+| Thank you | PageView + **Schedule**, plus `OpenBot` |
+
+![Browser events in Meta Test Events](screenshots/17-meta-test-events-browser.png)
+
+**Server (Conversions API)** through a small Cloudflare Worker, [`capi-worker/`](capi-worker):
+
+1. A **Webhook** step in **ShopBot – New Sign-up** (event Lead) and **ShopBot – Call Booked** (event Schedule) posts the contact to the worker.
+2. The worker adds the event time, SHA-256 hashes email, phone, name and the GHL contact id, and sends the event to Meta's Graph API with an event id per contact and event.
+3. The Meta token and the relay key are Cloudflare secrets; requests without the key get a 404.
+
+GHL's built-in "Meta Conversion API" action was tried first: it reported success, but no event reached Meta, so it was replaced by the relay.
+
+![GHL log: the webhook's reply shows Meta received the event](screenshots/18-ghl-capi-relay-log.png)
+
+Tested with test contacts: the browser events appeared in Meta Test Events, and the webhook step logged Meta's reply `events_received: 1` with no warnings for each server event. The test event code has since been removed, so events now count as live.
+
 ## Testing
 
 Every workflow was tested end to end with test sign-ups and imported shops, using 2-minute waits before switching to days. The helper scripts read and change the account through the GHL API v2:

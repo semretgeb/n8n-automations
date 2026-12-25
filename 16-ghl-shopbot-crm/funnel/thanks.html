@@ -23,6 +23,15 @@
 <div style="font-size:56px;margin:10px 0">🎉</div>
 <h1><span data-en>You're booked!</span><span data-am>ቀጠሮዎ ተይዟል!</span></h1>
 <p class="lead"><span data-en>We'll send you a reminder before the call. Want to start now? Open the bot and answer the first 5 questions. It takes about 5 minutes.</span><span data-am>ከጥሪው በፊት ማስታወሻ እንልክልዎታለን። አሁኑኑ መጀመር ይፈልጋሉ? ቦቱን ከፍተው የመጀመሪያዎቹን 5 ጥያቄዎች ይመልሱ። 5 ደቂቃ ያህል ይወስዳል።</span></p>
-<a class="btn" href="https://t.me/yene_sukbot" target="_blank" rel="noopener"><span data-en>Open @yene_sukbot</span><span data-am>@yene_sukbot ን ክፈት</span></a>
+<a class="btn" href="https://t.me/yene_sukbot" target="_blank" rel="noopener" onclick="window.fbq&&fbq('trackCustom','OpenBot')"><span data-en>Open @yene_sukbot</span><span data-am>@yene_sukbot ን ክፈት</span></a>
 </div>
 </div>
+<!-- Meta Pixel -->
+<script>
+!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+fbq('init','2098224444224820');
+fbq('track','PageView');
+fbq('track','Schedule',{content_name:'ShopBot onboarding call'});
+</script>
+<noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=2098224444224820&ev=PageView&noscript=1"/></noscript>
+<!-- End Meta Pixel -->

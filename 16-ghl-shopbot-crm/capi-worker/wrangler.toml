@@ -1,0 +1,9 @@
+name = "shopbot-capi"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+PIXEL_ID = "2098224444224820"
+GRAPH_VERSION = "v21.0"
+
+# Secrets (set with `wrangler secret put`): META_CAPI_TOKEN, RELAY_KEY, and TEST_EVENT_CODE while testing.
